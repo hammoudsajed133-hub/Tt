@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نظام الانضباط الصارم</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#0f172a">
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{background:#0f172a;color:#f8fafc;margin:0 auto;padding:16px;max-width:600px}
+.box{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:15px;margin:14px 0;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.row>button{flex:1;min-width:130px}
+textarea,input,select,button{padding:11px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:1rem;width:100%}
+button{cursor:pointer;font-weight:bold}
+.red{background:#e11d48;border:0}
+.gray{background:#334155}
+.blue{background:#2563eb;border:0}
+.green{background:#10b981;border:0;border-radius:50px;padding:15px 26px;width:auto}
+.task{background:#1e293b;border-radius:12px;padding:14px;margin-bottom:10px;border-right:5px solid #e11d48;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.task.done{border-right-color:#10b981}
+.task img{width:55px;height:55px;object-fit:cover;border-radius:8px;margin-top:6px;display:block}
+.note{text-align:center;font-size:.85rem;color:#94a3b8}
+#alarm{display:none;position:fixed;inset:0;background:#7f1d1d;z-index:99;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+video{width:100%;max-width:340px;height:240px;object-fit:cover;border-radius:14px;background:#000;margin:10px 0}
+</style>
+</head>
+<body>
+<h2 style="text-align:center;margin:0 0 10px">🛡️ نظام الانضباط الصارم</h2>
+<button id="install" class="red">⬇️ تثبيت التطبيق</button>
+<div class="box"><div class="row"><div>نسبة الالتزام: <b id="score" style="color:#10b981;font-size:1.5rem">0%</b></div><div>أيام متتالية 🔥: <b id="streak" style="color:#f59e0b;font-size:1.5rem">0</b></div></div></div>
+<div class="box">
+  <b>📋 صف نظام حياتك أو أرفق صورة جدولك</b>
+  <textarea id="plan" rows="4" placeholder="مثال:&#10;05:30 صلاة الفجر&#10;07:00 رياضة&#10;08:00 - 14:00 مدرسة أو عمل&#10;16:00 دراسة"></textarea>
+  <div class="row">
+    <button type="button" class="gray" id="btnCam">📸 تصوير الجدول</button>
+    <button type="button" class="gray" id="btnGal">🖼️ صورة من الجهاز</button>
+  </div>
+  <input type="file" id="picCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="picGal" accept="image/*" hidden>
+  <button type="button" class="red" id="make">حوّل الجدول إلى عادات</button>
+  <div class="note" id="imsg"></div>
+</div>
+<div class="box">
+  <b>🔔 المنبه والشاشة مطفأة</b>
+  <div class="row">
+    <button type="button" class="gray" id="btnNotif">🔔 إشعارات الخلفية</button>
+    <button type="button" class="blue" id="btnCal">📅 أضف لمنبه الهاتف</button>
+  </div>
+  <div class="note" id="amsg"></div>
+</div>
+<div class="box">
+  <b>➕ أو أضف عادة واحدة</b>
+  <input id="name" placeholder="اسم العادة (مثال: قراءة)">
+  <input type="time" id="time">
+  <select id="mode"><option value="strict">عادة (تتطلب إثبات صورة)</option><option value="quiet">وقت مشغول (بلا إزعاج)</option></select>
+  <input type="time" id="end" style="display:none">
+  <button type="button" class="red" id="add">+ إضافة</button>
+  <div class="note" id="msg"></div>
+</div>
+<div id="list"></div>
+<div id="alarm">
+  <h1>🚨 حان وقت الالتزام!</h1><h2 id="title"></h2>
+  <video id="video" autoplay playsinline muted></video>
+  <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  <button type="button" class="green" id="prove">📸 التقط صورة الإثبات</button>
+</div>
+<script>
+const $=id=>document.getElementById(id),today=()=>new Date().toDateString();
+let tasks=[],day=today(),streak=0,active=null,beeper=null,audio=null,stream=null,pic=null;
+try{tasks=JSON.parse(localStorage.getItem('t_list'))||[];day=localStorage.getItem('t_day')||day;streak=+localStorage.getItem('t_str')||0}catch(e){}
+const habits=()=>tasks.filter(t=>t.mode!=='quiet');
+const busy=now=>tasks.find(q=>q.mode==='quiet'&&(q.time<=q.end?(now>=q.time&&now<q.end):(now>=q.time||now<q.end)));
+function save(){try{localStorage.setItem('t_list',JSON.stringify(tasks));localStorage.setItem('t_day',day);localStorage.setItem('t_str',streak)}catch(e){}render()}
+function render(){
+  const box=$('list');box.innerHTML='';
+  if(!tasks.length)box.innerHTML='<p class="note">لا توجد مهام بعد. أضف جدولك بالأعلى.</p>';
+  tasks.forEach(t=>{
+    const d=document.createElement('div');d.className='task'+(t.done?' done':'');
+    d.innerHTML=`<div><b>${t.mode==='quiet'?'🔕':t.done?'✅':'⏳'} ${t.name}</b><br><small style="color:#94a3b8">⏰ ${t.time}${t.end?' - '+t.end:''}</small>${t.img?`<img src="${t.img}">`:''}</div>`;
+    const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='5px';
+    if(!t.done&&t.mode!=='quiet'){const b1=document.createElement('button');b1.textContent='تجربة';b1.className='gray';b1.style.width='auto';b1.onclick=()=>ring(t);btns.appendChild(b1)}
+    const b2=document.createElement('button');b2.textContent='حذف';b2.className='gray';b2.style.width='auto';b2.onclick=()=>{tasks=tasks.filter(x=>x.id!==t.id);save()};btns.appendChild(b2);
+    d.appendChild(btns);box.appendChild(d);
+  });
+  $('streak').textContent=streak;
+  $('score').textContent=(habits().length?Math.round(habits().filter(t=>t.done).length/habits().length*100):0)+'%';
+}
+function beep(){
+  if(navigator.vibrate)navigator.vibrate([500,200,500]);
+  try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();const o=audio.createOscillator();o.type='square';o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+0.4)}catch(e){}
+}
+async function ring(t){
+  if(active)return;active=t;$('title').textContent=t.name;$('alarm').style.display='flex';
+  if('Notification' in window&&Notification.permission==='granted')try{new Notification('🚨 حان وقت: '+t.name)}catch(e){}
+  beep();beeper=setInterval(beep,900);$('video').style.display='none';
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});stream=s;$('video').srcObject=s;$('video').style.display='block'}catch(e){}
+}
+function finish(img){if(!active)return;active.done=true;active.img=img;clearInterval(beeper);if(stream)stream.getTracks().forEach(x=>x.stop());stream=null;active=null;$('alarm').style.display='none';save()}
+$('prove').onclick=()=>{const v=$('video');if(stream&&v.videoWidth){const c=document.createElement('canvas');c.width=200;c.height=150;c.getContext('2d').drawImage(v,0,0,200,150);finish(c.toDataURL('image/jpeg',0.6))}else $('file').click()};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>finish(r.result);r.readAsDataURL(f)};
+$('mode').onchange=()=>$('end').style.display=$('mode').value==='quiet'?'block':'none';
+$('add').onclick=()=>{
+  beep();const name=$('name').value.trim(),time=$('time').value,mode=$('mode').value,end=$('end').value;
+  if(!name||!time){$('msg').textContent='اكتب الاسم والوقت';return}
+  const now=new Date().toTimeString().slice(0,5);
+  tasks.push({id:Date.now(),name,time,mode,end,done:false,rang:time<now});
+  tasks.sort((a,b)=>a.time.localeCompare(b.time));$('name').value='';$('msg').textContent='✅ تمت الإضافة';save();
+};
+$('btnCam').onclick=()=>$('picCam').click();$('btnGal').onclick=()=>$('picGal').click();
+$('picCam').onchange=e=>{pic=e.target.files[0];if(pic)$('imsg').textContent='📸 الصورة جاهزة! اضغط حوّل الجدول'};
+$('picGal').onchange=e=>{pic=e.target.files[0];if(pic)$('imsg').textContent='🖼️ الصورة جاهزة! اضغط حوّل الجدول'};
+$('make').onclick=async()=>{
+  beep();let txt=$('plan').value.trim();if(!txt&&!pic){$('imsg').textContent='اكتب جدولك أو اختر صورة';return}
+  $('make').disabled=true;$('imsg').textContent='جارٍ التحليل...';
+  if(pic){
+    try{
+      if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://jsdelivr.net});
+      const res=await Tesseract.recognize(pic,'ara+eng');txt+='\n'+res.data.text;$('plan').value=txt.trim();
+    }catch(e){$('imsg').textContent='تعذرت قراءة الصورة، اكتب الأوقات نصاً'}
+  }
+  const norm=txt.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));let count=0;const now=new Date().toTimeString().slice(0,5);
+  norm.split('\n').forEach((l,i)=>{
+    const m=l.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g);
+    if(m){const n=l.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g,'').replace(/^[\s\-:.]+|[\s\-:.]+$/g,''),t=m[0].padStart(5,'0');if(n){tasks.push({id:Date.now()+i,name:n,time:t,mode:m[1]?'quiet':'strict',end:m[1]?m[1].padStart(5,'0'):'',done:false,rang:t<now});count++}}
+  });
+  tasks.sort((a,b)=>a.time.localeCompare(b.time));save();$('imsg').textContent=count?`✅ أضيفت ${count} عادة`:'لم أجد أوقاتاً مثل 07:00';$('make').disabled=false;
+};
+$('btnNotif').onclick=async()=>{beep();if(!('Notification' in window)){$('amsg').textContent='غير مدعوم، استخدم زر التقويم';return}const p=await Notification.requestPermission();$('amsg').textContent=p==='granted'?'✅ تم تفعيل الإشعارات':'⚠️ تم رفض الإذن'};
+$('btnCal').onclick=()=>{
+  const list=habits();if(!list.length){$('amsg').textContent='أضف عاداتك أولاً';return}
+  const d=new Date().toISOString().slice(0,10).replace(/-/g,'');let ics='BEGIN:VCALENDAR\r\nVERSION:2.0\r\n';
+  list.forEach((t,i)=>{const hm=t.time.replace(':','');ics+=`BEGIN:VEVENT\r\nUID:d${t.id}${i}\r\nDTSTART:${d}T${hm}00\r\nDTEND:${d}T${hm}00\r\nRRULE:FREQ=DAILY\r\nSUMMARY:🚨 ${t.name}\r\nBEGIN:VALARM\r\nTRIGGER:-PT0M\r\nACTION:DISPLAY\r\nDESCRIPTION:${t.name}\r\nEND:VALARM\r\nEND:VEVENT\r\n`});
+  ics+='END:VCALENDAR';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='جدولي.ics';a.click();$('amsg').textContent='✅ نزل الملف! افتحه واختر إضافة للتقويم';
+};
+setInterval(()=>{if(active)return;if(day!==today()){tasks.forEach(t=>{t.done=false;t.img=null;t.rang=false});day=today();save()}const now=new Date().toTimeString().slice(0,5);if(busy(now))return;const t=tasks.find(x=>x.mode!=='quiet'&&!x.done&&!x.rang&&x.time===now);if(t){t.rang=true;save();ring(t)}},1000);
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let offer=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e});
+$('install').onclick=()=>{if(offer){offer.prompt();offer=null}else alert('اضغط (⋮) في أعلى Chrome ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»')};
+</script>
+</body>
+</html>
