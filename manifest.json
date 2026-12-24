@@ -1,7 +1,7 @@
 {
   "name": "نظام الانضباط الصارم",
   "short_name": "الانضباط",
-  "start_url": "./",
+  "start_url": "./index1.html "
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
